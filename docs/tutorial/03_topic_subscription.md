@@ -56,6 +56,9 @@ class MyBridge : public rclcpp::Node {
 public:
   MyBridge(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
   ~MyBridge();
+  
+  // === 公共访问器 ===
+  foxglove::Context& getContext() { return _context; }
 
 private:
   // === WebSocket 服务器 ===
@@ -134,7 +137,7 @@ ChannelId createTestChannel(MyBridge* node,
   
   // 创建 Channel
   auto channelResult = foxglove::RawChannel::create(
-    topic, "cdr", std::make_optional(schema), node->_context);
+    topic, "cdr", std::make_optional(schema), node->getContext());
   
   if (!channelResult.has_value()) {
     RCLCPP_ERROR(node->get_logger(), "Failed to create channel: %s",
@@ -143,7 +146,7 @@ ChannelId createTestChannel(MyBridge* node,
   }
   
   ChannelId channelId = channelResult.value().id();
-  channels[channelId] = std::move(channelResult.value());
+  channels.emplace(channelId, std::move(channelResult.value()));
   
   RCLCPP_INFO(node->get_logger(), "Created channel %lu for topic %s", 
               channelId, topic.c_str());
@@ -228,7 +231,7 @@ MyBridge::MyBridge(const rclcpp::NodeOptions& options)
   
   if (channelResult.has_value()) {
     ChannelId channelId = channelResult.value().id();
-    _channels[channelId] = std::move(channelResult.value());
+    _channels.emplace(channelId, std::move(channelResult.value()));
     RCLCPP_INFO(this->get_logger(), "Test channel %lu created for /chatter", channelId);
   }
   
