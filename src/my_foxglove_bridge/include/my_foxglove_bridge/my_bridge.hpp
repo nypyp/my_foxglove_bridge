@@ -10,6 +10,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <rosgraph_msgs/msg/clock.hpp>
+#include <rosx_introspection/ros_parser.hpp>
 #include <std_msgs/msg/u_int32.hpp>
 
 #include <foxglove/foxglove.hpp>
@@ -28,6 +29,13 @@ struct PairHash {
   std::size_t operator()(const std::pair<T1, T2> &p) const {
     return std::hash<T1>()(p.first) ^ std::hash<T2>()(p.second);
   }
+};
+
+struct ClientAdvertisement {
+  rclcpp::GenericPublisher::SharedPtr publisher;
+  std::string topicName;
+  std::string topicType;
+  std::string encoding;
 };
 
 class MyBridge : public rclcpp::Node {
@@ -49,8 +57,16 @@ private:
       _subscriptions;
   std::mutex _subscriptionsMutex;
 
+  std::unordered_map<ChannelAndClientId, ClientAdvertisement, PairHash>
+      _clientAdvertisedTopics;
+  std::mutex _clientAdvertisementsMutex;
+
+  std::unordered_map<std::string, std::shared_ptr<RosMsgParser::Parser>>
+      _jsonParsers;
+
   /// callback group
   rclcpp::CallbackGroup::SharedPtr _subscriptionCallbackGroup;
+  rclcpp::CallbackGroup::SharedPtr _clientPublishCallbackGroup;
 
   /// Ask loop
   std::unique_ptr<std::thread> _rosgraphPollThread;
@@ -65,6 +81,12 @@ private:
   void unsubscribe(ChannelId channelId, const foxglove::ClientMetadata &client);
   void rosMessageHandler(ChannelId channelId, SinkId sinkId,
                          std::shared_ptr<const rclcpp::SerializedMessage> msg);
+
+  void clientAdvertise(ClientId clientId,
+                       const foxglove::ClientChannel &channel);
+  void clientUnadvertise(ClientId clientId, ChannelId clientChannelId);
+  void clientMessage(ClientId clientId, ChannelId clientChannelId,
+                     const std::byte *data, size_t dataLen);
 };
 
 } // namespace my_foxglove_bridge

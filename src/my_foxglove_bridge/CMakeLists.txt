@@ -15,6 +15,7 @@ find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(rosgraph_msgs REQUIRED)
+find_package(rosx_introspection REQUIRED)
 
 set(FOXGLOVE_SDK_VERSION "0.19.0")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
@@ -57,6 +58,7 @@ add_library(my_bridge_component SHARED
 # 设置头文件包含目录
 target_include_directories(my_bridge_component PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${foxglove_sdk_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
 
@@ -66,6 +68,7 @@ ament_target_dependencies(my_bridge_component
   rclcpp_components
   std_msgs
   rosgraph_msgs
+  rosx_introspection
 )
 
 # ============================================================================
@@ -120,6 +123,7 @@ ament_export_dependencies(
   rclcpp_components
   std_msgs
   rosgraph_msgs
+  rosx_introspection
 )
 
 # ============================================================================

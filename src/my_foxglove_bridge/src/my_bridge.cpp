@@ -1,6 +1,7 @@
 #include "my_foxglove_bridge/my_bridge.hpp"
 #include <foxglove/channel.hpp>
 #include <foxglove/server.hpp>
+#include <rclcpp/callback_group.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 namespace my_foxglove_bridge {
@@ -53,7 +54,8 @@ MyBridge::MyBridge(const rclcpp::NodeOptions &options)
   serverOptions.supported_encodings = {"cdr", "json"};
 
   // Config base capabilities
-  serverOptions.capabilities = foxglove::WebSocketServerCapabilities::None;
+  serverOptions.capabilities =
+      foxglove::WebSocketServerCapabilities::ClientPublish;
 
   //  Sim time
   if (_useSimTime) {
@@ -66,6 +68,13 @@ MyBridge::MyBridge(const rclcpp::NodeOptions &options)
       std::bind(&MyBridge::subscribe, this, _1, _2);
   serverOptions.callbacks.onUnsubscribe =
       std::bind(&MyBridge::unsubscribe, this, _1, _2);
+
+  serverOptions.callbacks.onClientAdvertise =
+      std::bind(&MyBridge::clientAdvertise, this, _1, _2);
+  serverOptions.callbacks.onClientUnadvertise =
+      std::bind(&MyBridge::clientUnadvertise, this, _1, _2);
+  serverOptions.callbacks.onMessageData =
+      std::bind(&MyBridge::clientMessage, this, _1, _2, _3, _4);
 
   // Create server
   auto maybeServer =
@@ -84,6 +93,8 @@ MyBridge::MyBridge(const rclcpp::NodeOptions &options)
   // Create callback group
   _subscriptionCallbackGroup =
       this->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+  _clientPublishCallbackGroup =
+      this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
 
   // Create schema (std_msgs/String)
   foxglove::Schema schema;
@@ -101,6 +112,34 @@ MyBridge::MyBridge(const rclcpp::NodeOptions &options)
     _channels.emplace(channelId, std::move(channelResult.value()));
     RCLCPP_INFO(this->get_logger(), "Test channel %lu created for /chatter",
                 channelId);
+  }
+
+  // Create /cmd_vel channel with geometry_msgs/msg/Twist schema
+  foxglove::Schema twistSchema;
+  twistSchema.name = "geometry_msgs/msg/Twist";
+  twistSchema.encoding = "ros2msg";
+  std::string twistMsgDef = "geometry_msgs/Vector3 linear\n"
+                            "geometry_msgs/Vector3 angular\n"
+                            "=================================================="
+                            "==============================\n"
+                            "MSG: geometry_msgs/msg/Vector3\n"
+                            "float64 x\n"
+                            "float64 y\n"
+                            "float64 z\n";
+
+  twistSchema.data = reinterpret_cast<const std::byte *>(twistMsgDef.data());
+  twistSchema.data_len = twistMsgDef.size();
+  // twistSchema.data = nullptr;
+  // twistSchema.data_len = 0;
+
+  auto cmdVelChannelResult = foxglove::RawChannel::create(
+      "/cmd_vel", "cdr", std::make_optional(twistSchema), _context);
+
+  if (cmdVelChannelResult.has_value()) {
+    ChannelId cmdVelChannelId = cmdVelChannelResult.value().id();
+    _channels.emplace(cmdVelChannelId, std::move(cmdVelChannelResult.value()));
+    RCLCPP_INFO(this->get_logger(), "Channel %lu created for /cmd_vel",
+                cmdVelChannelId);
   }
 
   if (_useSimTime) {
@@ -223,6 +262,189 @@ void MyBridge::rosMessageHandler(
 
   channel.log(reinterpret_cast<const std::byte *>(rclSerializedMsg.buffer),
               rclSerializedMsg.buffer_length, timestamp, sinkId);
+}
+
+void MyBridge::clientAdvertise(ClientId clientId,
+                               const foxglove::ClientChannel &channel) {
+  std::lock_guard<std::mutex> lock(_clientAdvertisementsMutex);
+
+  ChannelAndClientId key = {channel.id, clientId};
+  const std::string topicName = std::string(channel.topic);
+  const std::string topicType = std::string(channel.schema_name);
+  const std::string encoding = std::string(channel.encoding);
+
+  if (_clientAdvertisedTopics.find(key) != _clientAdvertisedTopics.end()) {
+    throw std::runtime_error("Client " + std::to_string(clientId) +
+                             " already advertised channel " +
+                             std::to_string(channel.id));
+  }
+
+  if (topicType.empty()) {
+    throw std::runtime_error(
+        "Client " + std::to_string(clientId) + " advertised channel " +
+        std::to_string(channel.id) + " with empty schema name");
+  }
+
+  if (encoding == "json") {
+    auto parserIt = _jsonParsers.find(topicType);
+    if (parserIt == _jsonParsers.end()) {
+      std::string schema = "";
+
+      if (channel.schema_len > 0 && channel.schema != nullptr) {
+        schema = std::string(reinterpret_cast<const char *>(channel.schema),
+                             channel.schema_len);
+      } else {
+        RCLCPP_WARN(this->get_logger(),
+                    "No schema provided for %s, using empty schema",
+                    topicType.c_str());
+      }
+
+      auto parser = std::make_shared<RosMsgParser::Parser>(
+          topicName, RosMsgParser::ROSType(topicType), schema);
+      _jsonParsers.insert({topicType, parser});
+
+      RCLCPP_INFO(this->get_logger(), "Registered JSON parser for %s",
+                  topicType.c_str());
+    }
+  }
+
+  try {
+    const auto otherPublishers = get_publishers_info_by_topic(topicName);
+    const auto otherPublisherIt = std::find_if(
+        otherPublishers.begin(), otherPublishers.end(),
+        [this](const rclcpp::TopicEndpointInfo &endpoint) {
+          return endpoint.node_name() != this->get_name() ||
+                 endpoint.node_namespace() != this->get_namespace();
+        });
+
+    rclcpp::QoS qos = (otherPublisherIt == otherPublishers.end())
+                          ? rclcpp::SystemDefaultsQoS()
+                          : otherPublisherIt->qos_profile();
+
+    if (qos.history() == rclcpp::HistoryPolicy::Unknown) {
+      qos.history(rclcpp::HistoryPolicy::SystemDefault);
+    }
+
+    rclcpp::PublisherOptions publisherOptions{};
+    publisherOptions.callback_group = _clientPublishCallbackGroup;
+
+    auto publisher = this->create_generic_publisher(topicName, topicType, qos,
+                                                    publisherOptions);
+
+    RCLCPP_INFO(
+        this->get_logger(),
+        "Client %d advertising \"%s\" (%s) on channel %d with encoding \"%s\"",
+        clientId, topicName.c_str(), topicType.c_str(), channel.id,
+        encoding.c_str());
+
+    ClientAdvertisement ad{std::move(publisher), topicName, topicType,
+                           encoding};
+    _clientAdvertisedTopics.emplace(key, std::move(ad));
+
+  } catch (const std::exception &ex) {
+    throw std::runtime_error("Failed to create publisher for channel " +
+                             std::to_string(channel.id) + ": " + ex.what());
+  }
+}
+
+void MyBridge::clientUnadvertise(ClientId clientId, ChannelId clientChannelId) {
+  std::lock_guard<std::mutex> lock(_clientAdvertisementsMutex);
+
+  ChannelAndClientId key = {clientChannelId, clientId};
+
+  auto it = _clientAdvertisedTopics.find(key);
+  if (it == _clientAdvertisedTopics.end()) {
+    throw std::runtime_error("Ignoring client unadvertisement from client " +
+                             std::to_string(clientId) +
+                             " for unknown channel " +
+                             std::to_string(clientChannelId));
+  }
+
+  const auto &publisher = it->second.publisher;
+  RCLCPP_INFO(
+      this->get_logger(),
+      "Client %d no longer advertising %s (%zu subscribers) on channel %lu",
+      clientId, publisher->get_topic_name(),
+      publisher->get_subscription_count(), clientChannelId);
+
+  _clientAdvertisedTopics.erase(it);
+
+  if (!_shuttingDown && rclcpp::ok()) {
+    this->create_wall_timer(1s, []() {});
+  }
+}
+
+void MyBridge::clientMessage(ClientId clientId, ChannelId clientChannelId,
+                             const std::byte *data, size_t dataLen) {
+  rclcpp::GenericPublisher::SharedPtr publisher;
+  std::string encoding;
+  std::string schemaName;
+
+  {
+    const ChannelAndClientId key = {clientChannelId, clientId};
+    std::lock_guard<std::mutex> lock(_clientAdvertisementsMutex);
+
+    auto it = _clientAdvertisedTopics.find(key);
+    if (it == _clientAdvertisedTopics.end()) {
+      throw std::runtime_error(
+          "Dropping message from client " + std::to_string(clientId) +
+          " for unknown channel " + std::to_string(clientChannelId));
+    }
+
+    publisher = it->second.publisher;
+    encoding = it->second.encoding;
+    schemaName = it->second.topicType;
+  }
+
+  auto publishMessage = [publisher, this](const void *data, size_t size) {
+    rclcpp::SerializedMessage serializedMessage{size};
+    auto &rclSerializedMsg = serializedMessage.get_rcl_serialized_message();
+    std::memcpy(rclSerializedMsg.buffer, data, size);
+    rclSerializedMsg.buffer_length = size;
+
+    if (!publisher->can_loan_messages()) {
+      publisher->publish(serializedMessage);
+    } else {
+      publisher->publish_as_loaned_msg(serializedMessage);
+    }
+  };
+
+  if (encoding == "cdr") {
+    publishMessage(data, dataLen);
+
+  } else if (encoding == "json") {
+    std::shared_ptr<RosMsgParser::Parser> parser;
+
+    {
+      std::lock_guard<std::mutex> lock(_clientAdvertisementsMutex);
+      auto parserIt = _jsonParsers.find(schemaName);
+      if (parserIt != _jsonParsers.end()) {
+        parser = parserIt->second;
+      }
+    }
+
+    if (!parser) {
+      throw std::runtime_error("No parser found for schema " + schemaName);
+    }
+
+    thread_local RosMsgParser::ROS2_Serializer serializer;
+    serializer.reset();
+
+    const std::string jsonMessage(reinterpret_cast<const char *>(data),
+                                  dataLen);
+
+    try {
+      parser->serializeFromJson(jsonMessage, &serializer);
+      publishMessage(serializer.getBufferData(), serializer.getBufferSize());
+
+    } catch (const std::exception &ex) {
+      throw std::runtime_error("Failed to parse JSON message: " +
+                               std::string(ex.what()));
+    }
+
+  } else {
+    throw std::runtime_error("Unknown encoding: " + encoding);
+  }
 }
 
 } // namespace my_foxglove_bridge
