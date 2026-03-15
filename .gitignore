@@ -3,3 +3,7 @@ install/
 log/
 .cache/
 .vscode/
+.opencode/
+.github/
+src/foxglove_bridge/
+src/foxglove_msgs/
