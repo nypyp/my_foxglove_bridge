@@ -1,5 +1,8 @@
 # 阶段 1：项目搭建
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [01_server_foundation.md](./01_server_foundation.md).
+
 ## 📋 本阶段目标
 
 创建一个 ROS 2 包的基本结构，包含：

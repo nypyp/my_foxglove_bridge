@@ -1,5 +1,9 @@
 # 阶段 5：动态 Topic 发现
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [02_ros_to_websocket.md](./02_ros_to_websocket.md)
+> and [06_validation_and_troubleshooting.md](./06_validation_and_troubleshooting.md).
+
 ## 📋 本阶段目标
 
 实现自动发现和移除 ROS 2 Topic 的功能：

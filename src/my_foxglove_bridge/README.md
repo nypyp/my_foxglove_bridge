@@ -18,3 +18,14 @@ Current runtime coverage includes:
 - ROS -> WebSocket channel discovery, subscribe/unsubscribe, and outbound frame fan-out
 - WebSocket -> ROS advertise/publish/unadvertise flow with cdr/json payload handling
 - reference `ws_client` command flow for subscribe, advertise, publish, and scripted demos
+
+## Tutorials
+
+Start with the official tutorial index:
+
+- [`docs/tutorial/v2/00_index.md`](../../docs/tutorial/v2/00_index.md)
+
+Intended audience:
+
+- ROS 2 developers who want to understand and operate this bridge end-to-end
+- Maintainers validating documentation reproducibility and troubleshooting coverage

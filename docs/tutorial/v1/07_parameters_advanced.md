@@ -1,5 +1,8 @@
 # 阶段 7：参数与高级功能
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [06_validation_and_troubleshooting.md](./06_validation_and_troubleshooting.md).
+
 ## 📋 本阶段目标
 
 实现完整的 Foxglove Bridge 功能：

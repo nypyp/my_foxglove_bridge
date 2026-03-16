@@ -1,5 +1,9 @@
 # 阶段 2：WebSocket 服务器
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [01_server_foundation.md](./01_server_foundation.md)
+> and [02_ros_to_websocket.md](./02_ros_to_websocket.md).
+
 ## 📋 本阶段目标
 
 实现一个能运行的 WebSocket 服务器，包含：

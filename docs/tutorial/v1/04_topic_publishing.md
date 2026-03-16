@@ -1,5 +1,8 @@
 # 阶段 4：Topic 发布功能
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [04_websocket_to_ros.md](./04_websocket_to_ros.md).
+
 ## 📋 本阶段目标
 
 实现 Foxglove 客户端向 ROS 2 Topic 发布消息的功能：

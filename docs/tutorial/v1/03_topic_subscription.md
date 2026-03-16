@@ -1,5 +1,8 @@
 # 阶段 3：Topic 订阅功能
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [02_ros_to_websocket.md](./02_ros_to_websocket.md).
+
 ## 📋 本阶段目标
 
 实现 Foxglove 客户端订阅 ROS 2 Topic 的功能：

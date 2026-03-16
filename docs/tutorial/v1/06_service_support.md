@@ -1,5 +1,8 @@
 # 阶段 6：Service 支持
 
+> **Legacy tutorial notice**: This chapter is retained as legacy reference material.
+> Follow the official path at [06_validation_and_troubleshooting.md](./06_validation_and_troubleshooting.md).
+
 ## 📋 本阶段目标
 
 实现 Foxglove 客户端调用 ROS 2 Service 的功能：
