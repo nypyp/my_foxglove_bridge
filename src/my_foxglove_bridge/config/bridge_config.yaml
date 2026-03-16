@@ -1,0 +1,17 @@
+server:
+  host: "0.0.0.0"
+  port: 8765
+  max_clients: 50
+
+bridge:
+  # Startup-selected outbound encoding for ROS -> WebSocket traffic.
+  ros_to_ws_encoding: "cdr"
+  # Polling cadence for ROS graph topic discovery.
+  topic_discovery_interval_ms: 1000
+
+limits:
+  # Outbound backlog cap per connected client session.
+  per_client_queue_depth: 256
+
+logging:
+  level: "info"

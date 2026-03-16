@@ -212,7 +212,45 @@ ctest --test-dir build/my_foxglove_bridge \
   --output-on-failure
 ```
 
-## 8. Validation checklist
+## 8. Run the CI Quality Gates Locally
+
+The repository now includes `.github/workflows/bridge_quality_gates.yml` to protect style,
+static analysis, coverage, and performance thresholds in CI. The closest local replication is:
+
+```bash
+source /opt/ros/<ros_distro>/setup.bash
+unset LD_PRELOAD
+colcon build --packages-select my_foxglove_bridge --cmake-args -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+ctest --test-dir build/my_foxglove_bridge --output-on-failure
+cmake --build build/my_foxglove_bridge --target coverage-report
+```
+
+Expected quality gates:
+
+- `clang-format` must pass with the repository `.clang-format` rules.
+- `clang-tidy` must pass with the repository `.clang-tidy` checks.
+- `cpplint` and `cppcheck` must both pass with no blocking findings.
+- The coverage report target fails if total line coverage drops below `80%`.
+
+Coverage report outputs are written to:
+
+- `build/my_foxglove_bridge/coverage/coverage.xml`
+- `build/my_foxglove_bridge/coverage/index.html`
+
+## 9. Performance Regression Thresholds
+
+The CI workflow also reserves a benchmark regression gate for `test_performance_matrix` once the
+benchmark suite lands. That gate tracks the following thresholds:
+
+- `p95_latency_ms` must remain at or below `10.0` ms.
+- `throughput_msgs_per_sec` must remain at or above `1000.0` messages per second per channel.
+- `concurrent_clients` must remain at or above `50`.
+- Relative regressions against the stored baseline must stay within `10%` for latency and throughput.
+
+Until `test_performance_matrix` and `benchmark-results.json` are implemented, the workflow keeps
+the regression-check framework active but skips enforcement gracefully.
+
+## 10. Validation checklist
 
 A validated quickstart run is successful when all of the following hold:
 

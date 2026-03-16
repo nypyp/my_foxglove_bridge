@@ -3,22 +3,40 @@
 <package format="3">
   <name>my_foxglove_bridge</name>
   <version>0.1.0</version>
-  <description>My implementation of Foxglove Bridge for ROS 2 - Learning Project</description>
-  <maintainer email="your.email@example.com">Your Name</maintainer>
+  <description>
+    Tutorial-driven Foxglove-compatible ROS 2 bridge package with bridge server and reference
+    WebSocket client scaffolding.
+  </description>
+  <maintainer email="nypypbro@gmail.com">nypyp</maintainer>
   <license>MIT</license>
 
-  <!-- 构建工具 -->
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <!-- ROS 2 核心依赖 -->
   <depend>rclcpp</depend>
   <depend>rclcpp_components</depend>
-  <depend>std_msgs</depend>
   <depend>rosgraph_msgs</depend>
+  <depend>rosx_introspection</depend>
+  <depend>std_msgs</depend>
+  <depend>yaml-cpp</depend>
 
-  <!-- 测试依赖 -->
-  <test_depend>ament_lint_auto</test_depend>
-  <test_depend>ament_lint_common</test_depend>
+  <build_depend>asio</build_depend>
+  <build_depend>nlohmann-json-dev</build_depend>
+  <build_depend>ros_environment</build_depend>
+  <build_depend>websocketpp</build_depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3</exec_depend>
+  <exec_depend>websocketpp</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_cppcheck</test_depend>
+  <test_depend>ament_cpplint</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>libssl-dev</test_depend>
+  <test_depend>libwebsocketpp-dev</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

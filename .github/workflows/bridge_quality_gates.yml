@@ -1,0 +1,272 @@
+name: Bridge Quality Gates
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/bridge_quality_gates.yml
+      - .clang-format
+      - .clang-tidy
+      - specs/001-foxglove-bridge-demo/quickstart.md
+      - src/my_foxglove_bridge/**
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/bridge_quality_gates.yml
+      - .clang-format
+      - .clang-tidy
+      - specs/001-foxglove-bridge-demo/quickstart.md
+      - src/my_foxglove_bridge/**
+
+env:
+  ROS_DISTRO: jazzy
+  PACKAGE_NAME: my_foxglove_bridge
+  PERF_MAX_P95_LATENCY_MS: "10.0"
+  PERF_MIN_THROUGHPUT_MSG_PER_SEC: "1000.0"
+  PERF_MIN_CONCURRENT_CLIENTS: "50"
+  PERF_ALLOWED_REGRESSION_RATIO: "0.10"
+  PERF_RESULTS_PATH: build/my_foxglove_bridge/benchmark-results.json
+  PERF_BASELINE_PATH: .github/workflows/benchmark-baseline.json
+
+jobs:
+  ament_clang_format:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format tooling
+        run: |
+          apt-get update
+          apt-get install -y clang-format git
+      - name: Check formatting
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          mapfile -t files < <(find src/my_foxglove_bridge/include src/my_foxglove_bridge/src src/my_foxglove_bridge/test -type f \( -name '*.hpp' -o -name '*.cpp' \) | sort)
+          if [ ${#files[@]} -eq 0 ]; then
+            exit 0
+          fi
+          clang-format --dry-run --Werror --style=file "${files[@]}"
+
+  ament_clang_tidy:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and tidy dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            clang-tidy \
+            git \
+            libwebsocketpp-dev \
+            libyaml-cpp-dev \
+            python3-colcon-common-extensions \
+            python3-rosdep \
+            ros-dev-tools
+      - name: Resolve ROS dependencies
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          rosdep init || true
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y
+      - name: Configure build for compile commands
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          colcon build --packages-select ${PACKAGE_NAME} --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Run clang-tidy
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          mapfile -t files < <(find src/my_foxglove_bridge/src -type f -name '*.cpp' | sort)
+          if [ ${#files[@]} -eq 0 ]; then
+            exit 0
+          fi
+          clang-tidy -p build/${PACKAGE_NAME} --config-file=.clang-tidy "${files[@]}"
+
+  ament_cpplint:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            git \
+            libwebsocketpp-dev \
+            libyaml-cpp-dev \
+            python3-colcon-common-extensions \
+            python3-rosdep \
+            ros-dev-tools
+      - name: Resolve ROS dependencies
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          rosdep init || true
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y
+      - name: Build package
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          colcon build --packages-select ${PACKAGE_NAME}
+      - name: Run cpplint gate
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          ctest --test-dir build/${PACKAGE_NAME} -R cpplint --output-on-failure
+
+  ament_cppcheck:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            git \
+            libwebsocketpp-dev \
+            libyaml-cpp-dev \
+            python3-colcon-common-extensions \
+            python3-rosdep \
+            ros-dev-tools
+      - name: Resolve ROS dependencies
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          rosdep init || true
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y
+      - name: Build package
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          colcon build --packages-select ${PACKAGE_NAME}
+      - name: Run cppcheck gate
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          ctest --test-dir build/${PACKAGE_NAME} -R cppcheck --output-on-failure
+
+  coverage_gate:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install coverage and build dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            gcovr \
+            git \
+            libwebsocketpp-dev \
+            libyaml-cpp-dev \
+            python3-colcon-common-extensions \
+            python3-rosdep \
+            ros-dev-tools
+      - name: Resolve ROS dependencies
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          rosdep init || true
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y
+      - name: Build with coverage instrumentation
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          colcon build --packages-select ${PACKAGE_NAME} --cmake-args -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Generate coverage report and enforce gate
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          cmake --build build/${PACKAGE_NAME} --target coverage-report
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: build/my_foxglove_bridge/coverage/
+
+  performance_regression:
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            git \
+            libwebsocketpp-dev \
+            libyaml-cpp-dev \
+            python3-colcon-common-extensions \
+            python3-rosdep \
+            ros-dev-tools
+      - name: Resolve ROS dependencies
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          rosdep init || true
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y
+      - name: Build package
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          colcon build --packages-select ${PACKAGE_NAME}
+      - name: Detect and run benchmark suite
+        run: |
+          source /opt/ros/${ROS_DISTRO}/setup.bash
+          if ! ctest --test-dir build/${PACKAGE_NAME} -N | grep -q 'test_performance_matrix'; then
+            echo 'Benchmark suite not registered yet; regression framework is configured and waiting for T073.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          colcon test --packages-select ${PACKAGE_NAME} --ctest-args -R test_performance_matrix --output-on-failure
+      - name: Evaluate benchmark thresholds
+        shell: bash
+        run: |
+          if [ ! -f "${PERF_RESULTS_PATH}" ]; then
+            echo 'No benchmark results file was produced; skipping comparison until T073 emits benchmark-results.json.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          results_path = pathlib.Path(os.environ["PERF_RESULTS_PATH"])
+          baseline_path = pathlib.Path(os.environ["PERF_BASELINE_PATH"])
+          results = json.loads(results_path.read_text(encoding="utf-8"))
+          latency = float(results["p95_latency_ms"])
+          throughput = float(results["throughput_msgs_per_sec"])
+          concurrent_clients = int(results["concurrent_clients"])
+          max_latency = float(os.environ["PERF_MAX_P95_LATENCY_MS"])
+          min_throughput = float(os.environ["PERF_MIN_THROUGHPUT_MSG_PER_SEC"])
+          min_clients = int(os.environ["PERF_MIN_CONCURRENT_CLIENTS"])
+          allowed_regression = float(os.environ["PERF_ALLOWED_REGRESSION_RATIO"])
+
+          failures = []
+          if latency > max_latency:
+            failures.append(f"p95 latency {latency} ms exceeds {max_latency} ms")
+          if throughput < min_throughput:
+            failures.append(f"throughput {throughput} msg/s is below {min_throughput} msg/s")
+          if concurrent_clients < min_clients:
+            failures.append(f"concurrent client support {concurrent_clients} is below {min_clients}")
+
+          if baseline_path.exists():
+            baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+            baseline_latency = float(baseline["p95_latency_ms"])
+            baseline_throughput = float(baseline["throughput_msgs_per_sec"])
+            if latency > baseline_latency * (1.0 + allowed_regression):
+              failures.append(
+                f"p95 latency regressed by more than {allowed_regression:.0%} relative to baseline"
+              )
+            if throughput < baseline_throughput * (1.0 - allowed_regression):
+              failures.append(
+                f"throughput regressed by more than {allowed_regression:.0%} relative to baseline"
+              )
+
+          if failures:
+            raise SystemExit("; ".join(failures))
+          PY
+      - name: Upload benchmark artifact
+        if: always() && hashFiles(env.PERF_RESULTS_PATH) != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: ${{ env.PERF_RESULTS_PATH }}

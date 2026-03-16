@@ -12,7 +12,7 @@ Build a tutorial-driven ROS 2 package that demonstrates a bidirectional Foxglove
 **Language/Version**: C++17, ROS 2 Humble or later  
 **Primary Dependencies**: `rclcpp`, `rclcpp_components`, Foxglove C++ SDK 0.19.0, `rosx_introspection`, `yaml-cpp`, `websocketpp`, `ament_cmake_gtest`, `launch_testing`  
 **Storage**: N/A (streaming bridge; configuration via YAML file only)  
-**Testing**: `ament_cmake_gtest` for unit tests, `launch_testing` for integration tests, protocol/compatibility contract tests executed from `colcon test`  
+**Testing**: `ament_cmake_gtest` for unit tests, `launch_testing` for integration tests, protocol/compatibility contract tests executed from `colcon test`, line-coverage reporting with an enforced >=80% gate, and automated benchmark regression checks for performance-sensitive paths  
 **Target Platform**: Linux (Ubuntu 22.04+) in a ROS 2 Humble-or-later workspace  
 **Project Type**: Single ROS 2 package with one reusable bridge library and two executables (`bridge_server`, `ws_client`)  
 **Performance Goals**: <10 ms p95 ROS->WebSocket latency under normal local load, >=1000 messages/s per channel, >=50 concurrent WebSocket clients, stable one-hour run without leaks  
@@ -35,8 +35,8 @@ Build a tutorial-driven ROS 2 package that demonstrates a bidirectional Foxglove
 ### Planning Gate Notes
 
 - The specification and task artifacts have been synchronized to the constitution-aligned performance and quality-gate baseline.
-- The current `tasks.md` reflects test-first sequencing and explicit quality gates for implementation readiness.
-- No unresolved technical clarifications remain after Phase 0 research below.
+- The current `tasks.md` reflects test-first sequencing, explicit coverage reporting, and automated performance-regression quality gates for implementation readiness.
+- Edge-case handling, logging statistics, and tutorial validation expectations are now encoded as explicit requirements rather than open questions.
 
 **Gate Result**: ✅ PASS FOR PLANNING  
 **Implementation Readiness Condition**: Artifacts are aligned; implementation can proceed using the current `tasks.md`.
@@ -140,9 +140,9 @@ See [quickstart.md](./quickstart.md) for:
 | Principle | Status | Evidence |
 |-----------|--------|----------|
 | I. Code Style Consistency | ✅ PASS | File layout and build tooling reserve space for `ament_clang_format`, `ament_clang_tidy`, and doxygen-documented public headers. |
-| II. Testing Standards | ✅ PASS | Design includes unit, integration, contract, benchmark, and leak-test surfaces, and the current tasks enforce test-first sequencing. |
+| II. Testing Standards | ✅ PASS | Design includes unit, integration, contract, benchmark, leak-test, and line-coverage enforcement surfaces, and the current tasks enforce test-first sequencing. |
 | III. Consistent User Experience | ✅ PASS | Config contract defines explicit validation failures, predictable logging levels, and stable documented CLI/config surfaces. |
-| IV. Performance Requirements | ✅ PASS | Design includes queue limits, benchmark targets, compatibility checks, and a 50-client / <10 ms acceptance baseline. |
+| IV. Performance Requirements | ✅ PASS | Design includes queue limits, benchmark targets, compatibility checks, a 50-client / <10 ms acceptance baseline, and automated regression tracking for benchmarked paths. |
 
 **Post-Design Gate Result**: ✅ PASS
 

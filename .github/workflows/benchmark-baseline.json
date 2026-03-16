@@ -1,0 +1,5 @@
+{
+  "p95_latency_ms": 10.0,
+  "throughput_msgs_per_sec": 1000.0,
+  "concurrent_clients": 50
+}

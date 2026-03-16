@@ -75,14 +75,14 @@ As a learner studying ROS-WebSocket integration, I want step-by-step tutorials d
 
 ---
 
-### Edge Cases
+### Edge Case Expectations
 
-- What happens when the WebSocket client sends a message with an unsupported topic type?
-- How does the system handle ROS topics with very large message sizes (e.g., point clouds, images)?
-- What happens when the connection drops mid-transmission?
-- How does the server handle rapid connect/disconnect cycles from clients?
-- What happens when the configuration file specifies an invalid encoding format?
-- How does the system behave when ROS graph discovery or middleware initialization is unavailable at startup?
+- When a WebSocket client sends a message for an unsupported topic type, the server MUST reject that operation with a protocol-compliant error response, log the failure, and keep the connection alive.
+- When handling very large ROS messages (for example point clouds or images), the system MUST use documented bounded-queue or backpressure behavior, preserve payload integrity for delivered messages, and surface dropped or rejected traffic in logs and statistics.
+- When a connection drops mid-transmission, the server MUST release client-owned subscriptions, publishers, and channel bindings without leaking resources and allow the client to reconnect cleanly.
+- During rapid client connect or disconnect cycles, the server MUST avoid duplicate registrations, stale session state, and unbounded resource growth.
+- When the configuration file specifies an invalid encoding format or other invalid explicit value, startup MUST fail fast with a clear error instead of silently falling back.
+- When ROS middleware initialization fails at startup, the server MUST exit with a clear fatal error; when topic discovery is temporarily unavailable after startup, the server MUST log the condition and continue retrying discovery without crashing.
 
 ## Requirements *(mandatory)*
 
@@ -91,14 +91,14 @@ As a learner studying ROS-WebSocket integration, I want step-by-step tutorials d
 - **FR-001**: The system MUST expose a WebSocket server that accepts client connections on a configurable port
 - **FR-002**: The server MUST support dynamically exposing and subscribing clients to ROS topics at runtime for message types supported by upstream foxglove_bridge in the same ROS environment
 - **FR-003**: The server MUST convert ROS messages to either CDR binary format or JSON format based on startup configuration
-- **FR-004**: The server MUST accept protocol-compliant client publish messages and convert them to ROS messages for all topic types supported by upstream foxglove_bridge in the same ROS environment
+- **FR-004**: The server MUST accept protocol-compliant client publish messages encoded as JSON and convert them to ROS messages for all topic types supported by upstream foxglove_bridge in the same ROS environment; CDR-encoded inbound client publish payloads are not supported
 - **FR-005**: The server MUST support simultaneous connections from multiple WebSocket clients
-- **FR-006**: The server MUST read encoding configuration (CDR or JSON) from a configuration file at startup
+- **FR-006**: The server MUST read encoding configuration (CDR or JSON) from a configuration file at startup; all server parameters (port, encoding, log level, and any future options) MUST be sourced from this single YAML file — no secondary or implicit configuration sources are permitted
 - **FR-007**: The client MUST use the websocketpp library for WebSocket communication
 - **FR-008**: The client MUST support both receiving messages from and sending messages to the bridge server
 - **FR-009**: The project MUST include phased tutorials in the `docs/` directory covering each development milestone
 - **FR-010**: The server MUST gracefully handle malformed client messages without crashing
-- **FR-011**: The system MUST log connection events, errors, and message statistics for debugging
+- **FR-011**: The system MUST log connection events, errors, and message statistics for debugging, including at minimum per-topic outbound counts, per-topic inbound counts, per-client sent and failed frame counts, reconnect or disconnect events, and backpressure drops or rejects
 - **FR-012**: The WebSocket protocol implementation MUST fully align with the official Foxglove WebSocket protocol frame semantics, without introducing custom frame variants
 - **FR-013**: Message type compatibility MUST match upstream foxglove_bridge capability in the same runtime environment (including schema and encoding handling behavior)
 
@@ -131,7 +131,7 @@ As a learner studying ROS-WebSocket integration, I want step-by-step tutorials d
 
 ### Measurable Outcomes
 
-- **SC-001**: Users can complete the entire tutorial series in under 4 hours, with each phase taking 30-60 minutes
+- **SC-001**: In three documented clean-environment tutorial walkthroughs captured in `docs/tutorial/06_validation_and_troubleshooting.md`, users can complete the entire tutorial series in under 4 hours, with each phase taking 20-40 minutes
 - **SC-002**: In representative local validation, the bridge transmits ROS messages to WebSocket clients with end-to-end latency under 10 ms at p95
 - **SC-003**: In representative local validation, the server supports at least 50 simultaneous WebSocket connections while maintaining correct message delivery and stable connections
 - **SC-004**: In a clean Ubuntu 22.04 + ROS 2 Humble environment, 3/3 reproducible setup-and-run validation attempts succeed by following quickstart only (no manual fixes)
